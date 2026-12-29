@@ -27,6 +27,7 @@ func (s intervalSchedule) String() string { return s.raw }
 
 type cronSchedule struct {
 	raw    string
+	loc    *time.Location
 	minute map[int]bool
 	hour   map[int]bool
 	dom    map[int]bool
@@ -37,27 +38,31 @@ type cronSchedule struct {
 func (c cronSchedule) String() string { return c.raw }
 
 func (c cronSchedule) Next(after time.Time) time.Time {
-	// Advance to the start of the next minute.
+	// Advance in UTC so skipped and repeated local times follow the clock.
 	t := after.UTC().Truncate(time.Minute).Add(time.Minute)
 	limit := t.Add(366 * 24 * time.Hour)
 	for !t.After(limit) {
-		if !c.month[int(t.Month())] {
-			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, time.UTC)
-			continue
-		}
-		if !c.dom[t.Day()] || !c.dow[int(t.Weekday())] {
-			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, time.UTC)
-			continue
-		}
-		if !c.hour[t.Hour()] {
-			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, time.UTC)
-			continue
-		}
-		if !c.minute[t.Minute()] {
+		local := t.In(c.loc)
+		var minutes int
+		switch {
+		case !c.month[int(local.Month())] || !c.dom[local.Day()] || !c.dow[int(local.Weekday())]:
+			minutes = (24-local.Hour())*60 - local.Minute()
+		case !c.hour[local.Hour()]:
+			minutes = 60 - local.Minute()
+		case !c.minute[local.Minute()]:
 			t = t.Add(time.Minute)
 			continue
+		default:
+			return t
 		}
-		return t
+
+		// A change of offset can bring the next local day or hour closer.
+		// Recheck the clock at the transition before skipping past it.
+		next := t.Add(time.Duration(minutes) * time.Minute)
+		if _, end := local.ZoneBounds(); end.After(t) && end.Before(next) {
+			next = end.UTC()
+		}
+		t = next
 	}
 	return time.Time{}
 }
@@ -65,6 +70,15 @@ func (c cronSchedule) Next(after time.Time) time.Time {
 // Parse parses either a standard 5-field cron expression ("m h dom mon dow")
 // or a descriptor ("@every 10s", "@hourly", "@daily", "@weekly").
 func Parse(spec string) (Schedule, error) {
+	return ParseInLocation(spec, time.UTC)
+}
+
+// ParseInLocation evaluates cron fields in loc and returns run times in UTC.
+// Duration-based @every schedules are independent of the location.
+func ParseInLocation(spec string, loc *time.Location) (Schedule, error) {
+	if loc == nil {
+		return nil, errors.New("missing schedule location")
+	}
 	trimmed := strings.TrimSpace(spec)
 	if trimmed == "" {
 		return nil, errors.New("empty schedule expression")
@@ -80,11 +94,11 @@ func Parse(spec string) (Schedule, error) {
 			}
 			return intervalSchedule{raw: trimmed, interval: d}, nil
 		case trimmed == "@hourly":
-			return Parse("0 * * * *")
+			return ParseInLocation("0 * * * *", loc)
 		case trimmed == "@daily" || trimmed == "@midnight":
-			return Parse("0 0 * * *")
+			return ParseInLocation("0 0 * * *", loc)
 		case trimmed == "@weekly":
-			return Parse("0 0 * * 0")
+			return ParseInLocation("0 0 * * 0", loc)
 		default:
 			return nil, fmt.Errorf("unsupported descriptor %q", trimmed)
 		}
@@ -118,6 +132,7 @@ func Parse(spec string) (Schedule, error) {
 
 	return cronSchedule{
 		raw:    trimmed,
+		loc:    loc,
 		minute: minSet,
 		hour:   hourSet,
 		dom:    domSet,

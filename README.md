@@ -92,6 +92,19 @@ curl -s -X POST http://localhost:8080/api/v1/jobs/<job-id>/trigger
 curl -s http://localhost:8080/api/v1/leader
 ```
 
+### Job time zones
+
+Set the optional `timezone` field on a job to an IANA name such as
+`Asia/Dhaka` or `America/New_York`. For example, a job with
+`"schedule": "0 9 * * 1-5", "timezone": "Asia/Dhaka"` runs at 09:00
+in Dhaka on weekdays. Omitting `timezone` keeps the UTC default. Unknown
+zones and the host-dependent name `Local` return HTTP 400.
+
+Cron fields and calendar descriptors such as `@daily` use local wall time.
+Skipped minutes during a clock change do not run. A repeated minute can
+run twice. The API reports `next_run` in UTC, and `@every` intervals always
+measure elapsed time.
+
 ## Configuration
 
 | Environment Variable | Default | Description |
@@ -127,7 +140,7 @@ Covers cron expression parsing, lease acquisition/renewal/expiry, exponential re
 ## Roadmap
 
 - [ ] PostgreSQL/SQLite persistence for job definitions and run history across restarts
-- [ ] Timezone-aware cron schedules (`TZ=Asia/Dhaka`)
+- [x] Timezone-aware cron schedules (`"timezone": "Asia/Dhaka"`)
 - [ ] HMAC-SHA256 webhook signature header (`X-Scheduler-Signature`)
 - [ ] Pause/resume job endpoints (`POST /api/v1/jobs/{id}/pause`)
 

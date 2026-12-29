@@ -10,10 +10,40 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/getSafiq/go-job-scheduler/internal/lock"
 	"github.com/getSafiq/go-job-scheduler/internal/scheduler"
 )
+
+func TestCreateJobTimezone(t *testing.T) {
+	sched := scheduler.New(scheduler.Config{}, lock.NewMemoryLock(), nil)
+	router := NewRouter(sched)
+	create := func(zone string) *httptest.ResponseRecorder {
+		body := `{"name":"report","schedule":"@daily","timezone":"` + zone + `","webhook_url":"https://example.com/report"}`
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/jobs", strings.NewReader(body)))
+		return w
+	}
+
+	w := create("Asia/Dhaka")
+	var job struct {
+		Timezone string    `json:"timezone"`
+		NextRun  time.Time `json:"next_run"`
+	}
+	if w.Code != http.StatusCreated || json.Unmarshal(w.Body.Bytes(), &job) != nil {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	if job.Timezone != "Asia/Dhaka" || job.NextRun.UTC().Format("15:04") != "18:00" {
+		t.Fatalf("expected midnight in Dhaka, got %+v", job)
+	}
+	if w := create("Unknown/Zone"); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "timezone") {
+		t.Fatalf("invalid timezone: %d %s", w.Code, w.Body)
+	}
+	if len(sched.ListJobs()) != 1 {
+		t.Fatal("invalid timezone should not register a job")
+	}
+}
 
 func TestRESTAPIAndWebStatusPage(t *testing.T) {
 	var webhookHits atomic.Int32

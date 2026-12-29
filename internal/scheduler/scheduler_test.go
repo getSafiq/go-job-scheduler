@@ -12,6 +12,26 @@ import (
 	"github.com/getSafiq/go-job-scheduler/internal/lock"
 )
 
+func TestJobTimezonesAreIndependent(t *testing.T) {
+	s := New(Config{}, lock.NewMemoryLock(), nil)
+	after := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		zone string
+		hour int
+	}{{"Asia/Dhaka", 3}, {"America/New_York", 14}, {"", 9}} {
+		job, err := s.AddJob(Job{Name: "report", Schedule: "0 9 * * *", Timezone: tc.zone, WebhookURL: "https://example.com"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := job.parsed.Next(after); !got.Equal(after.Add(time.Duration(tc.hour) * time.Hour)) {
+			t.Errorf("zone %q got %v, want %02d:00 UTC", tc.zone, got, tc.hour)
+		}
+	}
+	if _, err := s.AddJob(Job{Name: "bad", Schedule: "@daily", Timezone: "Local", WebhookURL: "https://example.com"}); !errors.Is(err, ErrInvalidJob) {
+		t.Fatalf("expected ErrInvalidJob for Local, got %v", err)
+	}
+}
+
 func TestRetriesUntilSuccess(t *testing.T) {
 	sched := New(Config{NodeID: "test-1"}, lock.NewMemoryLock(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 

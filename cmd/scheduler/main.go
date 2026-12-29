@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Keep IANA locations available in the minimal runtime image.
 
 	"github.com/getSafiq/go-job-scheduler/internal/api"
 	"github.com/getSafiq/go-job-scheduler/internal/lock"

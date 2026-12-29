@@ -28,6 +28,7 @@ type Job struct {
 	ID           string        `json:"id"`
 	Name         string        `json:"name"`
 	Schedule     string        `json:"schedule"`
+	Timezone     string        `json:"timezone,omitempty"`
 	WebhookURL   string        `json:"webhook_url,omitempty"`
 	Payload      string        `json:"payload,omitempty"`
 	MaxRetries   int           `json:"max_retries"`
@@ -117,7 +118,12 @@ func (s *Scheduler) AddJob(job Job) (Job, error) {
 	if job.Name == "" {
 		return Job{}, fmt.Errorf("%w: name is required", ErrInvalidJob)
 	}
-	parsed, err := cron.Parse(job.Schedule)
+	// An empty zone means UTC. "Local" would vary between scheduler nodes.
+	loc, err := time.LoadLocation(job.Timezone)
+	if err != nil || job.Timezone == "Local" {
+		return Job{}, fmt.Errorf("%w: invalid timezone %q", ErrInvalidJob, job.Timezone)
+	}
+	parsed, err := cron.ParseInLocation(job.Schedule, loc)
 	if err != nil {
 		return Job{}, fmt.Errorf("%w: %v", ErrInvalidJob, err)
 	}
