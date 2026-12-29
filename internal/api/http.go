@@ -46,7 +46,7 @@ var statusPageTmpl = template.Must(template.New("status").Parse(`<!DOCTYPE html>
       <tr>
         <td><code>{{.ID}}</code></td>
         <td>{{.Name}}</td>
-        <td><code>{{.Schedule}}</code></td>
+        <td><code>{{.Schedule}}</code>{{if .Timezone}} ({{.Timezone}}){{end}}</td>
         <td>{{.WebhookURL}}</td>
         <td>{{.MaxRetries}}</td>
         <td>{{.NextRun.Format "2006-01-02 15:04:05"}}</td>
@@ -119,6 +119,7 @@ func NewRouter(sched *scheduler.Scheduler) http.Handler {
 		var body struct {
 			Name           string `json:"name"`
 			Schedule       string `json:"schedule"`
+			Timezone       string `json:"timezone"`
 			WebhookURL     string `json:"webhook_url"`
 			Payload        string `json:"payload"`
 			MaxRetries     int    `json:"max_retries"`
@@ -132,6 +133,7 @@ func NewRouter(sched *scheduler.Scheduler) http.Handler {
 		created, err := sched.AddJob(scheduler.Job{
 			Name:         body.Name,
 			Schedule:     body.Schedule,
+			Timezone:     body.Timezone,
 			WebhookURL:   body.WebhookURL,
 			Payload:      body.Payload,
 			MaxRetries:   body.MaxRetries,
