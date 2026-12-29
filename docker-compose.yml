@@ -1,0 +1,34 @@
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  scheduler-1:
+    build: .
+    ports:
+      - "8081:8080"
+    environment:
+      SCHEDULER_ADDR: ":8080"
+      SCHEDULER_NODE_ID: "scheduler-1"
+      SCHEDULER_REDIS_ADDR: "redis:6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  scheduler-2:
+    build: .
+    ports:
+      - "8082:8080"
+    environment:
+      SCHEDULER_ADDR: ":8080"
+      SCHEDULER_NODE_ID: "scheduler-2"
+      SCHEDULER_REDIS_ADDR: "redis:6379"
+    depends_on:
+      redis:
+        condition: service_healthy
